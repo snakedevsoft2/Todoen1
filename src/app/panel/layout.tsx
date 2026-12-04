@@ -7,7 +7,7 @@ import { AsistenteFlotante } from "@/components/AsistenteFlotante";
 import { requireSession } from "@/lib/auth";
 import { BUSINESS_LABEL, logoUrl, publicPath } from "@/lib/nav";
 import { GRUPO_LABEL, menuAgrupado, menuDe, modulosDe, type NavGroup } from "@/lib/modules";
-import { MENU_ADMIN_CHOPO, esAdminDeChopo } from "@/lib/chopo";
+import { MENU_ADMIN_CHOPO, accionesExtraDeEmpleado, esAdminDeChopo } from "@/lib/chopo";
 import { etiquetaDeRol, fotoPerfil } from "@/lib/staff";
 import {
   MENU_EMPLEADO_ASISTENCIA,
@@ -191,7 +191,7 @@ export default async function PanelLayout({ children }: { children: React.ReactN
             {!empleado && staff.role === "DUENO" && !esAdmin(user.email) && <AvisoDePago paidUntil={user.paidUntil} trialEndsAt={user.trialEndsAt} businessName={user.businessName} />}
             {instalable && <InstalarApp variante="aviso" />}
             {avisosPush && <ActivarNotificaciones variante="aviso" queRecibe={avisosPush} />}
-            <ProveedorSinSenal cuenta={staff.id} sinConexion={instalable} role={staff.role}>
+            <ProveedorSinSenal cuenta={staff.id} sinConexion={instalable} role={staff.role} extras={accionesExtraDeEmpleado(user)}>
               {/* MB Nails: mientras no tenga la agenda, la dueña ve el atajo a Organizar. */}
               {staff.role === "DUENO" && esMbNails(user.businessName) && user.businessType !== "BARBERIA" && (
                 <Link

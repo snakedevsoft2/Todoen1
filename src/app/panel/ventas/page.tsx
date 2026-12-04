@@ -111,9 +111,11 @@ export default async function VentasPage({
   // Lo que pidio Chopo Snacks y ningun otro negocio tiene (ver esChopoSnacks).
   // El orden de los productos es el mismo para todos sus telefonos.
   const chopo = esChopoSnacks(user.businessName);
-  // Lo demas que se le hizo (hora, vista previa, agregar del inventario,
-  // acomodar y ocultar productos) es solo de su administradora: los empleados
-  // siguen viendo lo de siempre. Ver lib/chopo.ts.
+  // Lo demas que se le hizo (hora, vista previa, acomodar y ocultar
+  // productos) es solo de su administradora: los empleados siguen viendo lo de
+  // siempre. Ver lib/chopo.ts. Agregar del inventario a una venta o a un fiado
+  // si es de todo Chopo, empleados incluidos (cada uno en lo suyo), y sus
+  // empleados tambien borran sus ventas (ver accionesExtraDeEmpleado).
   const nuevo = esAdminDeChopo(user, me);
   const acomoda = nuevo;
   // La hora en que se guardo: no se edita, asi que no se puede cambiar ni quitar.
@@ -630,7 +632,7 @@ export default async function VentasPage({
                             </BotonBorrar>
                           </FormSinSenal>
                         </div>
-                        {nuevo && (
+                        {chopo && (
                           <AgregarDelInventario
                             tipo="fiado"
                             id={f.id}
@@ -775,7 +777,7 @@ export default async function VentasPage({
                       </FormSinSenal>
 
                       {!(s.electronicInvoice && ["AUTORIZADA", "ENVIANDO"].includes(s.electronicInvoice.status)) &&
-                        (nuevo ? (
+                        (chopo ? (
                           <AgregarDelInventario
                             tipo="venta"
                             id={s.id}

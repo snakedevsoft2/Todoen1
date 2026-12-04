@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { PrismaClient } from "@prisma/client";
 import { SOLO_DUENO, puedeHacer } from "../src/lib/permisos-empleado";
+import { accionesExtraDeEmpleado } from "../src/lib/chopo";
 import { USUARIO_VALIDO, esUsuario, normalizarUsuario } from "../src/lib/usuario";
 import { ejecutarAcciones, type Registro } from "../src/lib/sin-senal/ejecutar";
 import { anotarActividad } from "../src/lib/actividad";
@@ -79,6 +80,34 @@ describe("lo que puede hacer un empleado", () => {
 
     const delDueno = await ejecutarAcciones(dueno, [accion("borra2", "deleteSaleAction")], registro);
     expect(delDueno.resultados[0].estado).toBe("guardado");
+  });
+
+  it("en Chopo Snacks el empleado sí borra ventas, y nada más de la lista", () => {
+    const chopo = accionesExtraDeEmpleado({ businessName: "CHOPO  snacks" });
+    expect(chopo).toEqual(["deleteSaleAction"]);
+    expect(accionesExtraDeEmpleado({ businessName: "Negocio " + S })).toEqual([]);
+    expect(puedeHacer("VENDEDOR", "deleteSaleAction", [], chopo)).toBe(true);
+    expect(puedeHacer("SUPERVISOR", "deleteSaleAction", [], chopo)).toBe(true);
+    expect(puedeHacer("VENDEDOR", "updateSalePaymentAction", [], chopo)).toBe(false);
+    expect(puedeHacer("VENDEDOR", "deleteDebtAction", [], chopo)).toBe(false);
+    expect(puedeHacer("VENDEDOR", "deleteSaleAction", [], [])).toBe(false);
+  });
+
+  it("sin señal, la cola de Chopo le deja borrar la venta", async () => {
+    const llamadas: string[] = [];
+    const registro: Registro = {
+      deleteSaleAction: { kind: "simple", fn: async () => void llamadas.push("borrar") },
+      updateSalePaymentAction: { kind: "simple", fn: async () => void llamadas.push("pago") },
+    };
+    const accion = (llave: string, nombre: string) => ({ clientKey: llave + "-" + S, accion: nombre, campos: [["id", "x"]] });
+    const deChopo = { user: { ...empleado.user, businessName: "Chopo Snacks" }, staff: empleado.staff };
+
+    const r = await ejecutarAcciones(deChopo, [accion("chopo-borra", "deleteSaleAction"), accion("chopo-pago", "updateSalePaymentAction")], registro);
+    expect(r.resultados).toEqual([
+      { clientKey: "chopo-borra-" + S, estado: "guardado" },
+      { clientKey: "chopo-pago-" + S, estado: "rechazado", motivo: SOLO_DUENO },
+    ]);
+    expect(llamadas).toEqual(["borrar"]);
   });
 });
 

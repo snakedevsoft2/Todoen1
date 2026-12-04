@@ -4,7 +4,9 @@
  *
  *   - la hora de cada venta y fiado, al lado de la fecha y en la factura;
  *   - "Vista previa" de la factura dentro de la pantalla (Ventas y Cuentas por cobrar);
- *   - "Agregar más" escogiendo del inventario, en ventas y en fiados;
+ *   - "Agregar más" escogiendo del inventario, en ventas y en fiados (también
+ *     sus empleados, en lo suyo);
+ *   - sus empleados borran sus propias ventas (los de otro negocio no);
  *   - el orden de Ventas arrastrando, guardado para todos los telefonos;
  *   - ocultar un producto soltandolo en la papelera, y deshacerlo;
  *   - buscar y filtrar por vendedor en Cuentas por cobrar.
@@ -23,7 +25,7 @@ import { chromium } from "playwright";
 import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
 
-const BASE = "http://localhost:3000";
+const BASE = process.env.BASE ?? "http://localhost:3000";
 const DIR = process.env.SHOT;
 const db = new PrismaClient();
 let fallos = 0;
@@ -322,19 +324,94 @@ try {
   await p2.goto(BASE + "/panel/cartera", { waitUntil: "networkidle" });
   ok((await p2.locator("[data-buscar-cartera]").count()) === 0, "sin buscador en Cartera");
 
-  console.log("\n9. Un empleado de Chopo sigue viendo lo de siempre");
-  const p3 = await entrar(browser, chopo.cuenta.staff.find((s) => s.role === "VENDEDOR").username);
+  // El empleado del otro negocio sigue sin borrar ventas ni el listado al agregar.
+  const henryOtro = otro.cuenta.staff.find((s) => s.role === "VENDEDOR");
+  await db.sale.create({
+    data: {
+      userId: otro.cuenta.id,
+      day: hoy,
+      total: 40,
+      staffId: henryOtro.id,
+      paymentMethod: "EFECTIVO",
+      origin: "MANUAL",
+      clientName: "Cliente de Henry",
+      items: { create: [{ userId: otro.cuenta.id, name: "Papa natural mediana", unitPrice: 40, qty: 1 }] },
+    },
+  });
+  const p2e = await entrar(browser, henryOtro.username);
+  await p2e.goto(BASE + "/panel/ventas", { waitUntil: "networkidle" });
+  const ventaOtro = p2e.locator("li").filter({ hasText: "Cliente de Henry" }).first();
+  ok((await ventaOtro.count()) === 1, "su empleado ve su venta");
+  ok((await ventaOtro.getByRole("button", { name: "Borrar venta" }).count()) === 0, "su empleado no puede borrar ventas");
+  ok((await p2e.locator("[data-agregar-inventario]").count()) === 0, "su empleado tiene el Agregar más de siempre");
+  await p2e.close();
+
+  console.log("\n9. Un empleado de Chopo: agrega escogiendo del inventario y borra sus ventas");
+  const henryChopo = chopo.cuenta.staff.find((s) => s.role === "VENDEDOR");
+  const ventaHenry = await db.sale.create({
+    data: {
+      userId: chopo.cuenta.id,
+      day: hoy,
+      total: 40,
+      staffId: henryChopo.id,
+      paymentMethod: "EFECTIVO",
+      origin: "MANUAL",
+      clientName: "Cliente de Henry",
+      items: {
+        create: [{ userId: chopo.cuenta.id, serviceId: chopo.productos["Papa natural mediana"].id, name: "Papa natural mediana", unitPrice: 40, qty: 1 }],
+      },
+    },
+  });
+  const p3 = await entrar(browser, henryChopo.username);
   await p3.goto(BASE + "/panel/ventas", { waitUntil: "networkidle" });
   const texto3 = await p3.locator("body").innerText();
   ok(texto3.includes("Rosa Vizcaino"), "ve su fiado");
+  ok(!texto3.includes("2x Papa natural grande"), "no ve la venta de la dueña");
   ok(!HORA.test(texto3), "sin hora en la lista");
   ok((await p3.getByRole("button", { name: "Vista previa" }).count()) === 0, "sin vista previa");
-  ok((await p3.locator("[data-agregar-inventario]").count()) === 0, "con el Agregar más de siempre");
   ok(!texto3.includes("suéltalo en la papelera"), "no puede ocultar productos");
   const primero3 = await p3.locator('button:has(span.break-words)').first().innerText();
   ok(primero3.startsWith("Mixto"), "pero ve el orden que dejó la administradora", primero3.split("\n")[0]);
+
+  const ventaH = p3.locator("li").filter({ hasText: "Cliente de Henry" }).first();
+  await ventaH.getByText("Agregar más a esta venta").click();
+  const agregarH = ventaH.locator("[data-agregar-inventario]");
+  ok(await agregarH.getByRole("button", { name: /^Mixto/ }).isVisible(), "al agregar a su venta le sale el listado de productos");
+  if (DIR) await p3.screenshot({ path: DIR + "/chopo-empleado-agregar.png" });
+  await agregarH.getByRole("button", { name: /^Mixto/ }).click();
+  await agregarH.getByRole("button", { name: /a la venta$/ }).click();
+  let vh;
+  for (let i = 0; i < 16; i++) {
+    vh = await db.sale.findUnique({ where: { id: ventaHenry.id }, include: { items: true } });
+    if (vh.total !== 40) break;
+    await p3.waitForTimeout(500);
+  }
+  ok(vh.total === 90 && vh.items.some((i) => i.name === "Mixto" && i.unitPrice === 50), "lo agrega con el precio del catálogo", String(vh.total));
+  const fiado3 = p3.locator("li").filter({ hasText: "Rosa Vizcaino" }).first();
+  ok((await fiado3.getByText("Agregar más a este fiado").count()) === 1, "también al fiado, escogiendo del inventario");
+
+  await p3.reload({ waitUntil: "networkidle" });
+  const ventaH2 = p3.locator("li").filter({ hasText: "Cliente de Henry" }).first();
+  ok((await ventaH2.locator('select[name="paymentMethod"]').count()) === 0, "no cambia la forma de pago");
+  const fiadoBorrar = p3.locator("li").filter({ hasText: "Rosa Vizcaino" }).first().getByRole("button", { name: "Borrar", exact: true });
+  ok((await fiadoBorrar.count()) === 0, "no borra fiados");
+  await ventaH2.getByRole("button", { name: "Borrar venta" }).click();
+  if (DIR) await p3.screenshot({ path: DIR + "/chopo-empleado-borrar.png" });
+  await p3.locator("[data-confirmar-borrado] button.btn-danger").click();
+  let borrada;
+  for (let i = 0; i < 16; i++) {
+    borrada = await db.sale.findUnique({ where: { id: ventaHenry.id } });
+    if (!borrada) break;
+    await p3.waitForTimeout(500);
+  }
+  ok(!borrada, "borra su venta");
+  const auditoria = await db.staffActivity.findFirst({ where: { staffId: henryChopo.id, tipo: "borrado" } });
+  ok(Boolean(auditoria), "queda en la auditoría a su nombre");
+  await p3.waitForTimeout(1500);
+  ok((await p3.locator("li").filter({ hasText: "Cliente de Henry" }).count()) === 0, "desaparece de la lista");
   await p3.goto(BASE + "/panel/cartera", { waitUntil: "networkidle" });
   ok((await p3.locator("[data-buscar-cartera]").count()) === 0, "sin buscador en Cartera");
+  await p3.close();
 
   console.log("\n10. Juliana como empleada puede todo lo de la dueña");
   const usuarioJuliana = "juliana.c" + S;

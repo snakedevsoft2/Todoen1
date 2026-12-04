@@ -145,6 +145,8 @@ type Contexto = {
   avisar: () => void;
   sinConexion: boolean;
   role: string;
+  /** Acciones de solo dueño que este negocio le deja al empleado (ver puedeHacer). */
+  extras: string[];
   motivo: string;
   /** Lo que espera senal en este telefono, para que la pantalla lo muestre como hecho. */
   pendientes: AccionPendiente[];
@@ -154,6 +156,7 @@ const ContextoSinSenal = createContext<Contexto>({
   avisar: () => undefined,
   sinConexion: true,
   role: "DUENO",
+  extras: [],
   motivo: SIN_PLAN,
   pendientes: [],
 });
@@ -251,7 +254,7 @@ export function FormSinSenal({
 
   // Borrar o cambiar lo que ya esta registrado es del dueño (o del supervisor,
   // en lo que le toca): el empleado ni ve el boton.
-  if (!puedeHacer(ctx.role, accion)) return null;
+  if (!puedeHacer(ctx.role, accion, [], ctx.extras)) return null;
 
   function enviar(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -306,11 +309,14 @@ export function ProveedorSinSenal({
   cuenta,
   sinConexion = true,
   role = "DUENO",
+  extras = [],
   children,
 }: {
   cuenta: string;
   /** El rol de quien entro: decide que botones de borrar o cambiar se muestran. */
   role?: string;
+  /** Lo de solo dueño que este negocio le deja al empleado (hoy Chopo: borrar ventas). */
+  extras?: string[];
   /** Falso en la version gratis: no se guarda nada nuevo en la cola, pero lo que ya habia se sube. */
   sinConexion?: boolean;
   children: React.ReactNode;
@@ -404,6 +410,7 @@ export function ProveedorSinSenal({
     avisar,
     sinConexion,
     role,
+    extras,
     motivo: sinConexion ? SOLO_INSTALADA : SIN_PLAN,
     pendientes: esperando,
   };

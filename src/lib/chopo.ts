@@ -29,3 +29,14 @@ export const MENU_ADMIN_CHOPO = [
   { href: "/panel/por-pagar", label: "Cuentas por pagar", icon: "truck", grupo: "DINERO" as const },
   { href: "/panel/mejores-clientes", label: "Mejores clientes", icon: "trend", grupo: "CRECIMIENTO" as const },
 ];
+
+/**
+ * Lo que los empleados de Chopo Snacks pueden hacer aunque en los demas
+ * negocios sea solo del dueño (ver ACCIONES_SOLO_DUENO en
+ * lib/permisos-empleado.ts): borrar una venta. Solo las suyas, que son las
+ * unicas que ven; lo revisa deleteSaleAction. Los otros negocios no tienen
+ * ninguna.
+ */
+export function accionesExtraDeEmpleado(user: { businessName: string }): string[] {
+  return esChopoSnacks(user.businessName) ? ["deleteSaleAction"] : [];
+}

@@ -10,12 +10,14 @@ import { applyStockMove } from "@/lib/inventory";
 import { borrarVenta } from "@/lib/borrar-registros";
 import { anotarActividad } from "@/lib/actividad";
 import { esDueno, puedeHacer } from "@/lib/permisos-empleado";
+import { accionesExtraDeEmpleado } from "@/lib/chopo";
 import { itemsParaAgregar, resumenDeItems, type ItemPedido } from "@/lib/items-agregados";
 
 // Registrar una venta ya no pasa por aqui: va por /api/ventas (lib/ventas.ts),
 // para que la venta hecha sin senal se guarde en el telefono y se suba sola.
 //
-// Borrar una venta o cambiarle el pago es solo del dueño. Corregir sus datos
+// Borrar una venta o cambiarle el pago es solo del dueño (en Chopo Snacks el
+// empleado tambien borra las suyas, ver lib/chopo.ts). Corregir sus datos
 // lo puede hacer tambien el jefe de patio del lavadero (ver ACCIONES_SUPERVISOR
 // en lib/permisos-empleado), por eso el chequeo es con puedeHacer() y no
 // requireOwner().
@@ -36,12 +38,16 @@ function readPayment(value: FormDataEntryValue | null): PaymentMethod {
 
 export async function deleteSaleAction(formData: FormData) {
   const { user, staff } = await requireSession();
-  if (!puedeHacer(staff.role, "deleteSaleAction")) return;
+  if (!puedeHacer(staff.role, "deleteSaleAction", [], accionesExtraDeEmpleado(user))) return;
+  const id = str(formData.get("id"));
+  // El empleado al que su negocio le deja borrar (Chopo Snacks) borra solo
+  // las ventas que hizo el: son las unicas que ve en Ventas.
+  if (!esDueno(staff.role) && !(await db.sale.findFirst({ where: { id, userId: user.id, staffId: staff.id }, select: { id: true } }))) return;
   // Devuelve prendas, reabre la cuenta o el turno, deja el vehiculo del
   // lavado en Pendientes y le quita el sello (ver lib/borrar-registros.ts).
   // Una venta con factura autorizada no se borra: ante la DIAN o el SRI se
   // anula con una nota credito.
-  const sale = await borrarVenta(user.id, str(formData.get("id")));
+  const sale = await borrarVenta(user.id, id);
   if (!sale) return;
 
   await anotarActividad(

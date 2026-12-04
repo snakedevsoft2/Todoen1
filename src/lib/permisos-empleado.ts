@@ -115,10 +115,17 @@ export function puedeAsignarleCarro(quien: { id: string; role: string }, lavador
   return lavador.id !== quien.id;
 }
 
-/** Si esta persona puede hacer esa accion con esos campos. */
-export function puedeHacer(role: string, accion: string, campos: [string, string][] = []): boolean {
+/**
+ * Si esta persona puede hacer esa accion con esos campos.
+ *
+ * `extras` son acciones de la lista de arriba que un negocio en particular le
+ * dejo a sus empleados (hoy solo Chopo Snacks: borrar ventas, ver
+ * accionesExtraDeEmpleado en lib/chopo.ts). Por defecto no hay ninguna.
+ */
+export function puedeHacer(role: string, accion: string, campos: [string, string][] = [], extras: readonly string[] = []): boolean {
   if (esDueno(role)) return true;
   if (esSupervisor(role) && ACCIONES_SUPERVISOR.has(accion)) return true;
+  if (extras.includes(accion)) return true;
   if (ACCIONES_SOLO_DUENO.has(accion)) return false;
   if (ACCIONES_SOLO_CREAR.has(accion) && campos.some(([k, v]) => k === "id" && v.trim() !== "")) return false;
   return true;

@@ -1,6 +1,7 @@
 import { db } from "../db";
 import { LLAVE_VALIDA, type Sesion } from "../informes";
 import { SOLO_DUENO, puedeHacer } from "../permisos-empleado";
+import { accionesExtraDeEmpleado } from "../chopo";
 
 /**
  * Ejecuta las acciones del panel que se hicieron sin senal.
@@ -85,8 +86,9 @@ export async function ejecutarAcciones(
       rechazar("Los datos no son válidos.");
       continue;
     }
-    // El empleado no borra ni cambia lo registrado, tampoco desde la cola.
-    if (!puedeHacer(s.staff.role, nombre, campos)) {
+    // El empleado no borra ni cambia lo registrado, tampoco desde la cola
+    // (salvo lo que su negocio le deja, ver lib/chopo.ts).
+    if (!puedeHacer(s.staff.role, nombre, campos, accionesExtraDeEmpleado(s.user))) {
       rechazar(SOLO_DUENO);
       continue;
     }
